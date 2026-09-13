@@ -6,7 +6,7 @@ import { UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 
@@ -99,16 +99,29 @@ function AuthPage() {
           </div>
         </div>
 
-        <Tabs
-          value={mode}
-          onValueChange={(value) => setMode(value as "signin" | "signup")}
-          className="mt-6"
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="mt-6 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
         >
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="signin">Sign in</TabsTrigger>
-            <TabsTrigger value="signup">Create account</TabsTrigger>
-          </TabsList>
-        </Tabs>
+          {(["signin", "signup"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={mode === value}
+              onClick={() => setMode(value)}
+              className={
+                mode === value
+                  ? "rounded-md bg-card px-3 py-1.5 text-sm font-semibold text-card-foreground shadow-sm"
+                  : "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+              }
+            >
+              {value === "signin" ? "Sign in" : "Create account"}
+            </button>
+          ))}
+        </div>
+
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {mode === "signup" ? (
