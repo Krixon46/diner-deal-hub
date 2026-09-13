@@ -69,8 +69,8 @@ function Landing() {
           Every order, table and dish in one place.
         </h1>
         <p className="mt-4 max-w-xl text-sidebar-foreground/70">
-          A POS-style workspace for restaurant staff and managers — built for the floor, the
-          kitchen pass and the back office.
+          A POS-style workspace for restaurant staff and managers — built for the floor, the kitchen
+          pass and the back office.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button asChild size="lg">

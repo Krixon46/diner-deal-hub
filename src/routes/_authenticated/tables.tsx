@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, Users } from "lucide-react";
+import { Plus, ShoppingBag, Trash2, Users, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -25,7 +25,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
-import { meQueryOptions, tablesQueryOptions, type TableStatus } from "@/lib/api";
+import {
+  meQueryOptions,
+  ordersQueryOptions,
+  tablesQueryOptions,
+  type TableStatus,
+} from "@/lib/api";
+import { currency } from "@/lib/format";
 
 const STATUSES: TableStatus[] = ["available", "occupied", "reserved", "cleaning"];
 
@@ -51,6 +57,8 @@ function TablesPage() {
   const queryClient = useQueryClient();
   const { data: me } = useQuery(meQueryOptions());
   const tables = useQuery(tablesQueryOptions());
+  const orders = useQuery(ordersQueryOptions());
+
   const [open, setOpen] = useState(false);
   const [tableNumber, setTableNumber] = useState("");
   const [capacity, setCapacity] = useState("2");
@@ -95,16 +103,27 @@ function TablesPage() {
     onError: (error: Error) => toast.error(error.message),
   });
 
+  // Map active orders to their table_id
+  const activeOrdersByTable = (orders.data ?? [])
+    .filter((order) => order.table_id && !["served", "cancelled"].includes(order.status))
+    .reduce(
+      (acc, order) => {
+        if (order.table_id) acc[order.table_id] = order;
+        return acc;
+      },
+      {} as Record<string, (typeof orders.data)[number]>,
+    );
+
   return (
     <>
       <PageHeader
-        title="Tables"
-        description="Seating capacity and live status for the floor."
+        title="Tables Floor Plan"
+        description="Live status, capacity, and active order tracking for all restaurant tables."
         actions={
           me?.isManager ? (
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
-                <Button>
+                <Button className="bg-primary text-primary-foreground shadow">
                   <Plus className="mr-1.5 h-4 w-4" /> Add table
                 </Button>
               </DialogTrigger>
@@ -148,55 +167,102 @@ function TablesPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {(tables.data ?? []).map((table) => (
-          <div key={table.id} className="rounded-xl border border-border bg-card p-5 shadow-sm">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="font-mono text-xl font-semibold text-card-foreground">
-                  {table.table_number}
-                </p>
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Users className="h-3.5 w-3.5" /> {table.capacity} seats
-                </p>
+        {(tables.data ?? []).map((table) => {
+          const activeOrder = activeOrdersByTable[table.id];
+          return (
+            <div
+              key={table.id}
+              className={`rounded-xl border p-5 shadow-sm transition-all ${
+                table.status === "occupied"
+                  ? "border-primary/40 bg-card ring-1 ring-primary/20"
+                  : "border-border bg-card hover:shadow-md"
+              }`}
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="font-mono text-xl font-bold text-card-foreground">
+                    {table.table_number}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Users className="h-3.5 w-3.5" /> {table.capacity} seats
+                  </p>
+                </div>
+                <StatusBadge value={table.status} />
               </div>
-              <StatusBadge value={table.status} />
-            </div>
 
-            <div className="mt-4 flex items-center gap-2">
-              <Select
-                value={table.status}
-                onValueChange={(status) =>
-                  setStatus.mutate({ id: table.id, status: status as TableStatus })
-                }
-              >
-                <SelectTrigger className="flex-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUSES.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {status.charAt(0).toUpperCase() + status.slice(1)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {me?.isManager ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remove table ${table.table_number}`}
-                  onClick={() => removeTable.mutate(table.id)}
+              {/* Active Order Summary Block */}
+              {activeOrder ? (
+                <div className="mt-3.5 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs">
+                  <div className="flex items-center justify-between font-mono font-semibold text-foreground">
+                    <span>{activeOrder.order_number}</span>
+                    <span className="text-primary">{currency(activeOrder.total)}</span>
+                  </div>
+                  <p className="mt-1 text-muted-foreground truncate">
+                    {activeOrder.order_items?.length ?? 0} item(s) ·{" "}
+                    {activeOrder.customer_name ?? "Guest"}
+                  </p>
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="outline"
+                    className="mt-2 w-full text-xs h-7 border-primary/30 text-primary hover:bg-primary/10"
+                  >
+                    <Link to="/orders">
+                      View / Checkout <ArrowRight className="ml-1 h-3 w-3" />
+                    </Link>
+                  </Button>
+                </div>
+              ) : table.status === "available" ? (
+                <div className="mt-3.5">
+                  <Button asChild size="sm" variant="secondary" className="w-full text-xs h-8">
+                    <Link to={`/orders?table_id=${table.id}`}>
+                      <ShoppingBag className="mr-1.5 h-3.5 w-3.5" /> Start Order
+                    </Link>
+                  </Button>
+                </div>
+              ) : (
+                <div className="mt-3.5 h-[68px] flex items-center justify-center text-xs text-muted-foreground">
+                  No active dining order
+                </div>
+              )}
+
+              <div className="mt-4 flex items-center gap-2 border-t border-border pt-3">
+                <Select
+                  value={table.status}
+                  onValueChange={(status) =>
+                    setStatus.mutate({ id: table.id, status: status as TableStatus })
+                  }
                 >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
-              ) : null}
+                  <SelectTrigger className="flex-1 h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUSES.map((status) => (
+                      <SelectItem key={status} value={status}>
+                        {status.charAt(0).toUpperCase() + status.slice(1)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {me?.isManager ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label={`Remove table ${table.table_number}`}
+                    onClick={() => removeTable.mutate(table.id)}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                ) : null}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {tables.data?.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No tables yet.</p>
+        <p className="text-sm text-muted-foreground">No tables found.</p>
       ) : null}
     </>
   );

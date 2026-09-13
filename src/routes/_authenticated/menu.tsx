@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, ImagePlus, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -96,9 +96,7 @@ function ItemImage({ path, name }: { path: string | null; name: string }) {
       </span>
     );
   }
-  return (
-    <img src={url} alt={name} className="h-11 w-11 rounded-md object-cover" loading="lazy" />
-  );
+  return <img src={url} alt={name} className="h-11 w-11 rounded-md object-cover" loading="lazy" />;
 }
 
 function MenuPage() {
@@ -120,8 +118,7 @@ function MenuPage() {
     const query = search.trim().toLowerCase();
     return (items.data ?? []).filter((item) => {
       const matchesQuery = !query || item.name.toLowerCase().includes(query);
-      const matchesCategory =
-        categoryFilter === "all" || item.category_id === categoryFilter;
+      const matchesCategory = categoryFilter === "all" || item.category_id === categoryFilter;
       return matchesQuery && matchesCategory;
     });
   }, [items.data, search, categoryFilter]);
@@ -154,6 +151,21 @@ function MenuPage() {
       setForm(EMPTY);
       invalidate();
     },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const adjustStock = useMutation({
+    mutationFn: async ({ id, delta }: { id: string; delta: number }) => {
+      const currentItem = items.data?.find((i) => i.id === id);
+      if (!currentItem) return;
+      const newQty = Math.max(0, currentItem.stock_qty + delta);
+      const { error } = await supabase
+        .from("menu_items")
+        .update({ stock_qty: newQty })
+        .eq("id", id);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
     onError: (error: Error) => toast.error(error.message),
   });
 
@@ -237,11 +249,14 @@ function MenuPage() {
   return (
     <>
       <PageHeader
-        title="Menu"
-        description="Categories, prices, photos and stock for every dish."
+        title="Menu & Inventory"
+        description="Categories, dish prices, photos, inline stock adjustments and availability."
         actions={
           canEdit ? (
-            <Button onClick={() => openEditor()}>
+            <Button
+              onClick={() => openEditor()}
+              className="bg-primary text-primary-foreground shadow"
+            >
               <Plus className="mr-1.5 h-4 w-4" /> Add dish
             </Button>
           ) : null
@@ -281,93 +296,129 @@ function MenuPage() {
               onClick={() => addCategory.mutate()}
               disabled={!newCategory.trim() || addCategory.isPending}
             >
-              Add
+              Add Category
             </Button>
           </div>
         ) : null}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-muted/60 text-xs tracking-wide text-muted-foreground uppercase">
               <tr>
                 <th className="px-5 py-3 text-left font-semibold">Dish</th>
                 <th className="px-5 py-3 text-left font-semibold">Category</th>
                 <th className="px-5 py-3 text-right font-semibold">Price</th>
-                <th className="px-5 py-3 text-right font-semibold">Stock</th>
+                <th className="px-5 py-3 text-center font-semibold">Stock Quantity</th>
                 <th className="px-5 py-3 text-left font-semibold">Available</th>
                 <th className="px-5 py-3" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filtered.map((item) => (
-                <tr key={item.id}>
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <ItemImage path={item.image_url} name={item.name} />
-                      <div className="min-w-0">
-                        <p className="font-medium text-card-foreground">{item.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {item.description ?? "—"}
-                        </p>
+              {filtered.map((item) => {
+                const isLowStock = item.stock_qty <= item.low_stock_threshold;
+                return (
+                  <tr key={item.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <ItemImage path={item.image_url} name={item.name} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium text-card-foreground">{item.name}</p>
+                            {isLowStock ? (
+                              <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                <AlertTriangle className="h-3 w-3" /> Low Stock
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {item.description ?? "—"}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3 text-muted-foreground">
-                    {item.menu_categories?.name ?? "Uncategorised"}
-                  </td>
-                  <td className="px-5 py-3 text-right font-mono tabular-nums">
-                    {currency(item.price)}
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <span
-                      className={
-                        item.stock_qty <= item.low_stock_threshold
-                          ? "font-mono font-semibold text-warning tabular-nums"
-                          : "font-mono tabular-nums"
-                      }
-                    >
-                      {item.stock_qty}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3">
-                    {canEdit ? (
-                      <Switch
-                        checked={item.is_available}
-                        onCheckedChange={(value) =>
-                          toggleAvailable.mutate({ id: item.id, value })
-                        }
-                        aria-label={`Toggle availability for ${item.name}`}
-                      />
-                    ) : (
-                      <StatusBadge value={item.is_available ? "available" : "cleaning"} />
-                    )}
-                  </td>
-                  <td className="px-5 py-3 text-right whitespace-nowrap">
-                    {canEdit ? (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Edit ${item.name}`}
-                          onClick={() => openEditor(item)}
+                    </td>
+                    <td className="px-5 py-3 text-muted-foreground">
+                      {item.menu_categories?.name ?? "Uncategorised"}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono font-semibold tabular-nums text-foreground">
+                      {currency(item.price)}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-center gap-2">
+                        {canEdit ? (
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7"
+                            title="Subtract 5"
+                            onClick={() => adjustStock.mutate({ id: item.id, delta: -5 })}
+                          >
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                        ) : null}
+
+                        <span
+                          className={`font-mono tabular-nums px-2 py-0.5 rounded text-center min-w-[3rem] font-bold ${
+                            isLowStock
+                              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                              : "bg-muted/80 text-foreground"
+                          }`}
                         >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Delete ${item.name}`}
-                          onClick={() => removeItem.mutate(item.id)}
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
+                          {item.stock_qty}
+                        </span>
+
+                        {canEdit ? (
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7"
+                            title="Add 5"
+                            onClick={() => adjustStock.mutate({ id: item.id, delta: 5 })}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3">
+                      {canEdit ? (
+                        <Switch
+                          checked={item.is_available}
+                          onCheckedChange={(value) =>
+                            toggleAvailable.mutate({ id: item.id, value })
+                          }
+                          aria-label={`Toggle availability for ${item.name}`}
+                        />
+                      ) : (
+                        <StatusBadge value={item.is_available ? "available" : "cleaning"} />
+                      )}
+                    </td>
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      {canEdit ? (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Edit ${item.name}`}
+                            onClick={() => openEditor(item)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Delete ${item.name}`}
+                            onClick={() => removeItem.mutate(item.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">

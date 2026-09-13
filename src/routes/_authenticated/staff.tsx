@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/page-header";
@@ -23,7 +24,8 @@ export const Route = createFileRoute("/_authenticated/staff")({
       { title: "Staff & Roles | Saffron POS" },
       {
         name: "description",
-        content: "Review restaurant staff accounts and assign admin, manager, cashier or staff roles.",
+        content:
+          "Review restaurant staff accounts and assign admin, manager, cashier or staff roles.",
       },
       { property: "og:title", content: "Staff & Roles | Saffron POS" },
       {
@@ -55,6 +57,20 @@ function StaffPage() {
     onError: (error: Error) => toast.error(error.message),
   });
 
+  if (me && !me.isManager) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 text-center">
+        <div className="rounded-full bg-destructive/10 p-4 text-destructive mb-3">
+          <ShieldAlert className="h-8 w-8" />
+        </div>
+        <h2 className="text-lg font-bold text-foreground">Access Denied</h2>
+        <p className="mt-1 text-sm text-muted-foreground max-w-sm">
+          Staff management is restricted to Restaurant Managers and Admins only.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       <PageHeader
@@ -84,9 +100,7 @@ function StaffPage() {
                     {person.full_name || "—"}
                   </td>
                   <td className="px-5 py-3 text-muted-foreground">{person.phone ?? "—"}</td>
-                  <td className="px-5 py-3 text-muted-foreground">
-                    {dateTime(person.created_at)}
-                  </td>
+                  <td className="px-5 py-3 text-muted-foreground">{dateTime(person.created_at)}</td>
                   <td className="px-5 py-3">
                     {me?.isAdmin ? (
                       <Select

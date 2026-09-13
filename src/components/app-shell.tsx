@@ -27,11 +27,14 @@ const NAV = [
 ] as const;
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const { data: me } = useQuery(meQueryOptions());
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  const visibleNav = NAV.filter((item) => item.to !== "/staff" || me?.isManager);
 
   return (
     <nav className="flex flex-col gap-1">
-      {NAV.map(({ to, label, icon: Icon }) => {
+      {visibleNav.map(({ to, label, icon: Icon }) => {
         const active = pathname === to;
         return (
           <Link
@@ -77,8 +80,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   async function signOut() {
     await queryClient.cancelQueries();
     queryClient.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    localStorage.removeItem("saffron_pos_local_user");
+    await supabase.auth.signOut().catch(() => {});
+    window.location.href = "/auth";
   }
 
   return (
